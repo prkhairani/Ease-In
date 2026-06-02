@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Ease-In · Proximity Speed Control</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: system-ui, sans-serif; background: #0a1020; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
+#scene {
+  position: relative; width: 100%; max-width: 720px; height: 340px;
+  overflow: hidden; border-radius: 14px;
+  border: 0.5px solid rgba(255,255,255,0.08); background: #060d1f;
+}
+#city-canvas { position: absolute; bottom: 148px; left: 0; width: 100%; height: 110px; }
+#road-canvas { position: absolute; bottom: 0; left: 0; width: 100%; height: 150px; }
+#beam-canvas { position: absolute; bottom: 148px; left: 0; width: 100%; height: 120px; pointer-events: none; }
+#bike-wrap, #car-wrap { position: absolute; bottom: 148px; }
+#header {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px;
+  background: rgba(5,15,40,0.8); border: 0.5px solid rgba(0,180,255,0.3);
+  border-radius: 20px; padding: 4px 14px;
+  font-size: 11px; color: #a0c8ff; white-space: nowrap;
+}
+#header strong { color: #00d4ff; font-weight: 600; }
+#dashboard {
+  position: absolute; top: 10px; right: 10px; width: 168px;
+  background: #07101f; border-radius: 10px;
+  border: 1.5px solid #1a3a6a; padding: 8px 10px;
+}
+#dash-title { font-size: 9px; color: #4a8acc; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px; }
+#speedo-wrap { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+#speedo-num  { font-size: 28px; font-weight: 600; color: #fff; line-height: 1; min-width: 40px; text-align: right; }
+#speedo-unit { font-size: 9px; color: #5a8acc; }
+.drow { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-size: 9px; }
+.dlbl { color: #4a6a9a; }
+.dbar { flex:1; height:4px; border-radius:2px; background:#0d1e38; margin:0 6px; overflow:hidden; }
+.dfill { height:100%; border-radius:2px; transition: width .1s; }
+#tb { background: linear-gradient(90deg,#00aa44,#00ff88); }
+#lb { background: linear-gradient(90deg,#cc2200,#ff5a5a); }
+.dval { color:#aac8ff; min-width:28px; text-align:right; }
+#warning {
+  position: absolute; bottom: 158px; left: 50%; transform: translateX(-50%);
+  background: rgba(180,30,30,.88); color: #fff; font-size: 10px;
+  padding: 3px 12px; border-radius: 20px; white-space: nowrap;
+  opacity: 0; transition: opacity .3s; pointer-events: none;
+  border: 0.5px solid rgba(255,120,120,.5);
+}
+#controls { margin-top: 12px; display: flex; align-items: center; gap: 16px; width: 100%; max-width: 720px; }
+#knob-wrap { position: relative; width: 72px; height: 72px; flex-shrink: 0; }
+#knob-svg-arc { position: absolute; top:0; left:0; pointer-events:none; }
+#knob-body {
+  position: absolute; top:8px; left:8px; width:56px; height:56px;
+  border-radius: 50%; background: #1a2a3a; border: 1.5px solid #2a4a6a;
+  cursor: grab; user-select: none; touch-action: none;
+  display: flex; align-items: center; justify-content: center; will-change: transform;
+}
+#knob-body:active { cursor: grabbing; }
+#knob-marker { width:6px; height:6px; border-radius:50%; background:#00d4ff; position:absolute; top:7px; left:50%; transform:translateX(-50%); box-shadow: 0 0 6px #00d4ff; }
+#bar-wrap { flex:1; }
+.bar-row { margin-bottom: 7px; }
+.bar-label { font-size:11px; color:#6a8aaa; margin-bottom:3px; }
+.bar-bg { height:6px; border-radius:3px; background:#1a2a3a; overflow:hidden; }
+.bar-fill { height:100%; border-radius:3px; transition: width .08s linear; }
+#speed-bar { background: linear-gradient(90deg,#0077cc,#00d4ff); }
+#limit-bar  { background: linear-gradient(90deg,#cc2200,#ff5a5a); }
+.ctrl-info { font-size:12px; color:#6a8aaa; line-height:1.7; max-width:120px; }
+.ctrl-info strong { color:#a0c8ff; font-weight:500; }
+</style>
+</head>
+<body>
+
+<div id="scene">
+  <canvas id="city-canvas"></canvas>
+  <canvas id="road-canvas"></canvas>
+  <canvas id="beam-canvas"></canvas>
+
+  <!-- Cartoon Vespa scooter -->
+  <div id="bike-wrap">
+    <svg width="115" height="82" viewBox="0 0 115 82" fill="none">
+      <circle cx="22" cy="62" r="17" fill="#1a1a2e" stroke="#444" stroke-width="2"/>
+      <circle cx="22" cy="62" r="11" fill="#2a2a3e" stroke="#555" stroke-width="1.5"/>
+      <circle cx="22" cy="62" r="5"  fill="#3a3a4e"/>
+      <circle cx="22" cy="62" r="2"  fill="#6a6a8e"/>
+      <circle cx="90" cy="62" r="17" fill="#1a1a2e" stroke="#444" stroke-width="2"/>
+      <circle cx="90" cy="62" r="11" fill="#2a2a3e" stroke="#555" stroke-width="1.5"/>
+      <circle cx="90" cy="62" r="5"  fill="#3a3a4e"/>
+      <circle cx="90" cy="62" r="2"  fill="#6a6a8e"/>
+      <path d="M10 55 Q10 38 22 38 Q30 38 32 48" fill="none" stroke="#1a8ab4" stroke-width="4" stroke-linecap="round"/>
+      <path d="M32 48 Q32 16 52 13 L72 13 Q88 13 92 30 L94 46 L90 46 Q86 28 72 26 L52 26 Q40 26 38 48 Z" fill="#1eb8d0"/>
+      <path d="M38 38 Q42 22 58 20 L72 20 Q82 20 86 30" fill="none" stroke="#5ad8ee" stroke-width="2" stroke-linecap="round" opacity=".6"/>
+      <path d="M38 48 L94 46 L94 56 L34 58 Z" fill="#178aa8"/>
+      <rect x="26" y="22" width="26" height="16" rx="5" fill="#1a1a2e" stroke="#2a2a3e" stroke-width="1"/>
+      <path d="M30 22 Q43 17 56 20 L56 26 Q43 24 30 28 Z" fill="#111122"/>
+      <path d="M72 13 Q92 13 96 32 L96 44 L90 44 L92 30 Q88 18 72 18 Z" fill="#16a0bc"/>
+      <ellipse cx="96" cy="36" rx="5" ry="4" fill="#ffe87a" opacity=".95"/>
+      <ellipse cx="96" cy="36" rx="9" ry="7" fill="#ffe87a" opacity=".15"/>
+      <path d="M88 20 L88 10" stroke="#0e6a80" stroke-width="2.5" stroke-linecap="round"/>
+      <ellipse cx="88" cy="8" rx="6" ry="4" fill="#0e6a80" stroke="#1a8aaa" stroke-width="1"/>
+      <path d="M86 26 L94 18 L100 18" stroke="#0e6a80" stroke-width="3" stroke-linecap="round" fill="none"/>
+      <circle cx="100" cy="18" r="4" fill="#0a5060"/>
+      <path d="M90 46 Q92 56 90 62" fill="none" stroke="#16a0bc" stroke-width="3.5" stroke-linecap="round"/>
+      <ellipse cx="52" cy="30" rx="10" ry="13" fill="#0d1e3a"/>
+      <path d="M58 28 Q76 24 86 26" stroke="#0d1e3a" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <ellipse cx="52" cy="16" rx="12" ry="11" fill="#1a3a5a"/>
+      <ellipse cx="52" cy="17" rx="10" ry="8"  fill="#1e4a72"/>
+      <path d="M43 18 Q52 14 61 18" stroke="#00d4ff" stroke-width="2" fill="none" stroke-linecap="round" opacity=".85"/>
+      <ellipse cx="13" cy="50" rx="3" ry="2.5" fill="#ff3a3a" opacity=".9"/>
+      <ellipse cx="56" cy="76" rx="32" ry="4" fill="#000" opacity=".18"/>
+    </svg>
+  </div>
+
+  <!-- Car -->
+  <div id="car-wrap">
+    <svg width="148" height="88" viewBox="0 0 148 88" fill="none">
+      <ellipse cx="74" cy="84" rx="56" ry="5" fill="#000" opacity=".15"/>
+      <path d="M8 56 L8 68 Q8 72 12 72 L136 72 Q140 72 140 68 L140 56 Z" fill="#e0e0e8"/>
+      <path d="M24 56 L30 24 Q32 16 42 14 L106 14 Q116 14 118 24 L124 56 Z" fill="#ececf4"/>
+      <path d="M34 54 L40 18 L108 18 L114 54" fill="#f5f5fc"/>
+      <path d="M44 21 L48 54 L84 54 L84 21 Z" fill="#a8d8f0" opacity=".85"/>
+      <path d="M87 21 L100 54 L87 54 Z"       fill="#a8d8f0" opacity=".75"/>
+      <path d="M44 21 L48 54 L84 54 L84 21 Z" fill="none" stroke="#c0d8e8" stroke-width="1"/>
+      <path d="M10 58 L138 58" stroke="#c8c8d8" stroke-width="1.5"/>
+      <path d="M136 60 L142 62 L142 70 L136 70 Z" fill="#d0d0dc"/>
+      <path d="M12 60 L6 62 L6 70 L12 70 Z" fill="#d0d0dc"/>
+      <ellipse cx="138" cy="52" rx="5" ry="4" fill="#ffe87a" opacity=".9"/>
+      <ellipse cx="138" cy="52" rx="9" ry="7" fill="#ffe87a" opacity=".12"/>
+      <ellipse cx="10"  cy="52" rx="5" ry="4" fill="#ff5555" opacity=".85"/>
+      <circle cx="110" cy="70" r="16" fill="#1a1a2e" stroke="#444" stroke-width="2"/>
+      <circle cx="110" cy="70" r="10" fill="#2a2a3e" stroke="#555" stroke-width="1.5"/>
+      <circle cx="110" cy="70" r="4"  fill="#3a3a4e"/>
+      <circle cx="110" cy="70" r="2"  fill="#6a6a8e"/>
+      <circle cx="38"  cy="70" r="16" fill="#1a1a2e" stroke="#444" stroke-width="2"/>
+      <circle cx="38"  cy="70" r="10" fill="#2a2a3e" stroke="#555" stroke-width="1.5"/>
+      <circle cx="38"  cy="70" r="4"  fill="#3a3a4e"/>
+      <circle cx="38"  cy="70" r="2"  fill="#6a6a8e"/>
+    </svg>
+  </div>
+
+  <div id="warning">⚠ Ease-In active — speed capped</div>
+  <div id="header"><strong>EASE-IN</strong> · Proximity Speed Control</div>
+
+  <div id="dashboard">
+    <div id="dash-title">Virtual Prototype · Ease-In</div>
+    <div id="speedo-wrap">
+      <svg width="64" height="44" viewBox="0 0 64 44">
+        <path d="M6 40 A28 28 0 0 1 58 40" fill="none" stroke="#0d1e38" stroke-width="5" stroke-linecap="round"/>
+        <path id="speedo-fill" d="M6 40 A28 28 0 0 1 58 40" fill="none" stroke="#00cc66" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 88" style="transition:stroke-dasharray .12s,stroke .2s"/>
+        <text x="32" y="38" text-anchor="middle" font-size="8" fill="#4a8acc" font-family="sans-serif">km/h</text>
+      </svg>
+      <div><div id="speedo-num">0</div><div id="speedo-unit">km/h</div></div>
+    </div>
+    <div class="drow">
+      <span class="dlbl">THROTTLE</span>
+      <div class="dbar"><div class="dfill" id="tb" style="width:0%"></div></div>
+      <span class="dval" id="tpct">0%</span>
+    </div>
+    <div class="drow">
+      <span class="dlbl">MAX SPD</span>
+      <div class="dbar"><div class="dfill" id="lb" style="width:100%"></div></div>
+      <span class="dval" id="lpct">120</span>
+    </div>
+  </div>
+</div>
+
+<div id="controls">
+  <div id="knob-wrap">
+    <svg id="knob-svg-arc" width="72" height="72">
+      <circle cx="36" cy="36" r="30" stroke="rgba(0,180,255,0.12)" stroke-width="3" fill="none"/>
+      <circle id="arc-prog" cx="36" cy="36" r="30"
+        stroke="#00d4ff" stroke-width="3" fill="none" stroke-linecap="round"
+        stroke-dasharray="0 188.5" transform="rotate(-135 36 36)"/>
+    </svg>
+    <div id="knob-body"><div id="knob-marker"></div></div>
+  </div>
+  <div id="bar-wrap">
+    <div class="bar-row"><div class="bar-label">Throttle</div><div class="bar-bg"><div class="bar-fill" id="speed-bar" style="width:0%"></div></div></div>
+    <div class="bar-row"><div class="bar-label">Speed limit (proximity)</div><div class="bar-bg"><div class="bar-fill" id="limit-bar" style="width:100%"></div></div></div>
+  </div>
+  <div class="ctrl-info"><strong>Drag knob</strong> to throttle.<br>Gap shrinks →<br>max speed drops.</div>
+</div>
+
+<script>
+const BIKE_X=60, BIKE_W=115, CAR_W=148;
+let carX=460, throttleTarget=0, throttleSmooth=0, bikeSpeed=0;
+let roadOffset=0, cityOffset=0;
+let knobAngle=-135, isDragging=false, lastClientY=0, pendingAngle=null, rafKnob=null;
+
+const knobBody=document.getElementById('knob-body'), arcProg=document.getElementById('arc-prog');
+const carWrap=document.getElementById('car-wrap'), warning=document.getElementById('warning');
+const speedBar=document.getElementById('speed-bar'), limitBarEl=document.getElementById('limit-bar');
+const beamC=document.getElementById('beam-canvas'), roadC=document.getElementById('road-canvas'), cityC=document.getElementById('city-canvas');
+const bctx=beamC.getContext('2d'), rctx=roadC.getContext('2d'), cctx=cityC.getContext('2d');
+const speedoFill=document.getElementById('speedo-fill'), speedoNum=document.getElementById('speedo-num');
+
+function applyKnob(a) {
+  knobAngle=Math.max(-135,Math.min(135,a));
+  knobBody.style.transform=`rotate(${knobAngle}deg)`;
+  throttleTarget=(knobAngle+135)/270;
+  const circ=2*Math.PI*30;
+  arcProg.setAttribute('stroke-dasharray',`${(throttleTarget*circ*.75).toFixed(2)} ${circ.toFixed(2)}`);
+}
+function scheduleKnob(a) {
+  pendingAngle=a;
+  if (!rafKnob) rafKnob=requestAnimationFrame(()=>{ if(pendingAngle!==null) applyKnob(pendingAngle); pendingAngle=null; rafKnob=null; });
+}
+knobBody.addEventListener('mousedown',e=>{ isDragging=true; lastClientY=e.clientY; e.preventDefault(); });
+document.addEventListener('mouseup',()=>isDragging=false);
+document.addEventListener('mousemove',e=>{ if(!isDragging) return; const dy=lastClientY-e.clientY; lastClientY=e.clientY; scheduleKnob(knobAngle+dy*1.8); });
+knobBody.addEventListener('touchstart',e=>{ isDragging=true; lastClientY=e.touches[0].clientY; e.preventDefault(); },{passive:false});
+document.addEventListener('touchend',()=>isDragging=false);
+document.addEventListener('touchmove',e=>{ if(!isDragging) return; const dy=lastClientY-e.touches[0].clientY; lastClientY=e.touches[0].clientY; scheduleKnob(knobAngle+dy*1.8); },{passive:false});
+
+const buildings=[];
+for(let i=0;i<28;i++) buildings.push({x:i*58+Math.random()*20,w:28+Math.random()*32,h:30+Math.random()*75,lights:Array.from({length:Math.floor(Math.random()*6+2)},()=>({ox:Math.random(),oy:Math.random()*.7+.05,on:Math.random()>.4}))});
+const CITY_SPAN=28*58;
+
+function drawCity(offset) {
+  const W=cityC.width=cityC.offsetWidth||720; cityC.height=110;
+  cctx.clearRect(0,0,W,110);
+  const scale=W/720, off=((offset%CITY_SPAN)+CITY_SPAN)%CITY_SPAN;
+  for(const b of buildings){
+    const bx=((b.x-off+CITY_SPAN*3)%CITY_SPAN)*scale, by=110-b.h;
+    cctx.fillStyle='#0c1a30'; cctx.beginPath(); cctx.roundRect(bx,by,b.w*scale,b.h,2); cctx.fill();
+    cctx.strokeStyle='#1a3a5a'; cctx.lineWidth=0.5; cctx.stroke();
+    for(const l of b.lights){ if(!l.on) continue; cctx.fillStyle='#1e4a7a'; cctx.fillRect(bx+l.ox*b.w*scale*.7+2,by+l.oy*b.h,4*scale,3); }
+  }
+}
+function drawRoad(offset) {
+  const W=roadC.width=roadC.offsetWidth||720; roadC.height=150;
+  rctx.fillStyle='#0d1420'; rctx.fillRect(0,0,W,150);
+  rctx.fillStyle='#181f2e'; rctx.fillRect(0,10,W,140);
+  rctx.fillStyle='#ffffff22'; rctx.fillRect(0,10,W,3);
+  rctx.fillStyle='#ffffff18'; rctx.fillRect(0,144,W,3);
+  const dW=52,gap=36,total=dW+gap,off=((offset%total)+total)%total;
+  rctx.shadowColor='#f0c040'; rctx.shadowBlur=4; rctx.fillStyle='#f0c04099';
+  for(let x=-total+off;x<W+total;x+=total){ rctx.beginPath(); rctx.roundRect(x,75,dW,5,2); rctx.fill(); }
+  rctx.shadowBlur=0;
+  const g1=rctx.createLinearGradient(0,0,W,0);
+  g1.addColorStop(0,'rgba(0,80,200,0)'); g1.addColorStop(.5,'rgba(0,120,255,.15)'); g1.addColorStop(1,'rgba(0,80,200,0)');
+  rctx.fillStyle=g1; rctx.fillRect(0,10,W,5); rctx.fillRect(0,140,W,5);
+}
+function drawBeam(bx,cx,intensity) {
+  const W=beamC.width=beamC.offsetWidth||720; beamC.height=120;
+  bctx.clearRect(0,0,W,120);
+  if(intensity<=0||cx<=bx) return;
+  const scale=W/720, sx=bx*scale, ex=cx*scale, oy=38;
+  const grad=bctx.createLinearGradient(sx,0,ex,0);
+  grad.addColorStop(0,`rgba(220,60,10,${intensity*.65})`); grad.addColorStop(.4,`rgba(240,100,20,${intensity*.38})`); grad.addColorStop(1,`rgba(255,180,80,${intensity*.04})`);
+  bctx.beginPath(); bctx.moveTo(sx,oy); bctx.lineTo(ex,4); bctx.lineTo(ex,108); bctx.closePath(); bctx.fillStyle=grad; bctx.fill();
+  const gc=bctx.createLinearGradient(sx,0,ex,0);
+  gc.addColorStop(0,`rgba(255,220,120,${intensity*.55})`); gc.addColorStop(1,`rgba(255,220,120,0)`);
+  bctx.beginPath(); bctx.moveTo(sx,oy); bctx.lineTo(ex,oy-16); bctx.lineTo(ex,oy+16); bctx.closePath(); bctx.fillStyle=gc; bctx.fill();
+}
+function updateSpeedo(speed) {
+  const pct=speed/120, fill=pct*88, hue=pct<.5?140:pct<.8?50:0;
+  speedoFill.setAttribute('stroke-dasharray',`${fill.toFixed(1)} 88`);
+  speedoFill.setAttribute('stroke',`hsl(${hue},90%,55%)`);
+  speedoNum.textContent=Math.round(speed);
+}
+
+let lastTime=performance.now();
+document.getElementById('bike-wrap').style.left=BIKE_X+'px';
+carWrap.style.left=carX+'px';
+
+function tick(now) {
+  const dt=Math.min((now-lastTime)/1000,0.05); lastTime=now;
+  throttleSmooth+=(throttleTarget-throttleSmooth)*Math.min(1,dt*10);
+  const gapPx=carX-(BIKE_X+BIKE_W);
+  const limitRatio=Math.min(1,Math.max(0,(gapPx-10)/240));
+  const maxSpeed=limitRatio*120, target=Math.min(throttleSmooth*120,maxSpeed);
+  if(bikeSpeed<target) bikeSpeed=Math.min(target,bikeSpeed+30*dt);
+  else                 bikeSpeed=Math.max(target,bikeSpeed-50*dt);
+  roadOffset-=bikeSpeed*dt*1.4; cityOffset-=bikeSpeed*dt*0.22;
+  carX-=(bikeSpeed-26)*dt*0.7;
+  if(carX<-CAR_W-20) carX=740;
+  if(carX>750) carX=-CAR_W;
+  carWrap.style.left=carX+'px';
+  drawRoad(roadOffset); drawCity(cityOffset);
+  drawBeam(BIKE_X+BIKE_W-8,carX,Math.max(0,1-gapPx/260));
+  updateSpeedo(bikeSpeed);
+  document.getElementById('tb').style.width=(throttleSmooth*100).toFixed(1)+'%';
+  document.getElementById('lb').style.width=(limitRatio*100).toFixed(1)+'%';
+  document.getElementById('tpct').textContent=Math.round(throttleSmooth*100)+'%';
+  document.getElementById('lpct').textContent=Math.round(maxSpeed);
+  speedBar.style.width=(bikeSpeed/120*100).toFixed(1)+'%';
+  limitBarEl.style.width=(limitRatio*100).toFixed(1)+'%';
+  warning.style.opacity=(throttleSmooth*120>maxSpeed+4&&maxSpeed<108)?'1':'0';
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
